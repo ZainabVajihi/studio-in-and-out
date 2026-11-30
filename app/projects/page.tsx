@@ -5,8 +5,10 @@ import { ProjectArticle, Walkthroughs } from "@/components/Project";
 
 export const revalidate = 300;
 export const metadata: Metadata = {
-  title: "Projects",
-  description: "Homes designed by Studio In & Out, Mumbai: concept notes, photographs and walkthrough films.",
+  title: "Projects: Interiors & Architecture",
+  description: "Homes, apartments and villas designed by Studio In & Out, Mumbai: concept notes, photographs and walkthrough films.",
+  alternates: { canonical: "/projects" },
+  openGraph: { url: "/projects", images: ["/assets/r1_living.jpg"] },
 };
 
 export default async function ProjectsPage() {
