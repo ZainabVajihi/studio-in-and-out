@@ -12,4 +12,5 @@ jobs:
         env:
           SUPABASE_URL: https://bxebmfliwcmwuypfjcuj.supabase.co
           SUPABASE_KEY: sb_publishable_EJUfC0yJZt0CzldcZg9gBA_4Fh_o9MY # public key, read-only
+          SITE_URL: https://studioinandout.com
         run: ./scripts/db-check.sh

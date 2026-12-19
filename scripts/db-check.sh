@@ -19,3 +19,10 @@ echo "Published projects: $(echo "$projects" | jq '[.[] | select(.published)] | 
 echo "Media rows: $(echo "$media" | jq length)"
 echo "Site sections: $(echo "$site" | jq -r 'map(.key) | join(", ")')"
 [ "$(echo "$projects" | jq length)" -gt 0 ] && [ "$(echo "$site" | jq length)" -gt 0 ] || { echo "Database is empty"; exit 1; }
+
+# The live website: is it reading from the database, and does it match the files?
+if [ -n "${SITE_URL:-}" ]; then
+  health=$(curl -sS -m 30 "$SITE_URL/api/health")
+  echo "Live site health: $health"
+  [ "$(echo "$health" | jq -r .database)" = ok ] || { echo "Live site is not reading from the database"; exit 1; }
+fi

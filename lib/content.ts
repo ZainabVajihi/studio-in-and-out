@@ -7,7 +7,7 @@ import type { Media, Project, Site } from "./types";
 // files in /content otherwise. The pages never need to know which.
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const db = url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
 
 export const usingDatabase = Boolean(db);
@@ -54,4 +54,29 @@ export async function getProjects(): Promise<Project[]> {
 
 export async function getProject(slug: string): Promise<Project | undefined> {
   return (await getProjects()).find((p) => p.slug === slug);
+}
+
+// Used by /api/health: confirms the database is reachable and that what it holds
+// renders the same as the built-in content files.
+function canonical(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonical);
+  if (v && typeof v === "object")
+    return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null && x !== undefined).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, canonical(x)]));
+  return v;
+}
+const same = (a: unknown, b: unknown) => JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+
+export async function contentHealth() {
+  if (!db) return { database: "not configured" as const };
+  const [s, p] = await Promise.all([db.from("site_content").select("key"), db.from("projects").select("slug").eq("published", true)]);
+  if (s.error || p.error) return { database: "error" as const, message: (s.error ?? p.error)?.message };
+  const [site, projects] = await Promise.all([getSite(), getProjects()]);
+  const built = seedProjects as Project[];
+  return {
+    database: "ok" as const,
+    siteSections: s.data.length,
+    publishedProjects: p.data.length,
+    siteMatchesFiles: same(site, seedSite),
+    projectsDifferentFromFiles: projects.filter((x) => !same(x, built.find((b) => b.slug === x.slug))).map((x) => x.slug),
+  };
 }
