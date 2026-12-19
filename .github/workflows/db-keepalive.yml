@@ -1,0 +1,15 @@
+name: Database check and keep-alive
+on:
+  schedule:
+    - cron: "17 21 * * *" # daily, 02:47 IST
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read website content from Supabase
+        env:
+          SUPABASE_URL: https://bxebmfliwcmwuypfjcuj.supabase.co
+          SUPABASE_KEY: sb_publishable_EJUfC0yJZt0CzldcZg9gBA_4Fh_o9MY # public key, read-only
+        run: ./scripts/db-check.sh
