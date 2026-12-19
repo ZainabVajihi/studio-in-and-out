@@ -4,7 +4,13 @@
 # activity keeps the free Supabase project from pausing.
 set -euo pipefail
 U="${SUPABASE_URL:?}"; K="${SUPABASE_KEY:?}"
-get() { curl -sS --fail-with-body -m 30 "$U/rest/v1/$1" -H "apikey: $K"; }
+get() {
+  local out code
+  out=$(curl -sS -m 30 -w '\n%{http_code}' "$U/rest/v1/$1" -H "apikey: $K")
+  code=${out##*$'\n'}; out=${out%$'\n'*}
+  if [ "$code" != 200 ]; then echo "Reading $1 failed (HTTP $code): $out" >&2; exit 1; fi
+  echo "$out"
+}
 projects=$(get "projects?select=slug,published,sort_order&order=sort_order")
 media=$(get "project_media?select=src")
 site=$(get "site_content?select=key")
