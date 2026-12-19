@@ -79,3 +79,9 @@ create policy "public read published projects" on public.projects
 drop policy if exists "public read media of published projects" on public.project_media;
 create policy "public read media of published projects" on public.project_media
   for select using (exists (select 1 from public.projects p where p.id = project_id and p.published));
+
+-- New Supabase projects no longer give the public (anon) role access to tables
+-- automatically. The website only needs to read; the policies above still limit
+-- it to published projects.
+grant usage on schema public to anon, authenticated;
+grant select on public.site_content, public.projects, public.project_media to anon, authenticated;
