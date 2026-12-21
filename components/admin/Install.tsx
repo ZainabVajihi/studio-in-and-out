@@ -86,7 +86,7 @@ export function InstallButton() {
         <p className="adm-hint adm-install-help">
           {ios()
             ? <>In <b>Safari</b>, tap the <b>Share</b> button, then <b>Add to Home Screen</b>, then <b>Add</b>.</>
-            : <>Open this page in <b>Chrome</b>, tap the <b>⋮</b> menu, then <b>Install app</b> (or <b>Add to Home screen</b>).</>}
+            : <>In <b>Chrome</b>, tap the <b>⋮</b> menu next to the address bar, then <b>Add to Home screen</b> and choose <b>Install</b>. If you just updated the app, close this tab, open studioinandout.com/admin again and try once more.</>}
         </p>
       )}
     </>

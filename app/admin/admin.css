@@ -603,3 +603,5 @@ body:has(.adm, .adm-login, .adm-loading) { background: var(--plaster); }
 .adm-iconpick button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .adm-duecard .adm-head .adm-link { text-decoration: none; font-size: 13px; }
 @media (min-width: 900px) { .adm-home .adm-duecard, .adm-home .adm-pushcard { grid-column: 1 / -1; } }
+/* install instructions: bold words stay inside the sentence */
+.adm-install-help b { display: inline !important; margin: 0 !important; }
