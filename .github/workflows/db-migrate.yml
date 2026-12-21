@@ -1,0 +1,21 @@
+name: Database update
+# Applies one SQL file from supabase/ to the database. Started by hand.
+on:
+  workflow_dispatch:
+    inputs:
+      file:
+        description: "SQL file, e.g. supabase/admin.sql"
+        required: true
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply SQL
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          FILE: ${{ inputs.file }}
+        run: |
+          case "$FILE" in supabase/*.sql) ;; *) echo "Only files in supabase/ are allowed"; exit 1;; esac
+          docker run --rm -e DB_URL -v "$PWD:/w" -w /w postgres:17 \
+            psql "$DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f "$FILE"
