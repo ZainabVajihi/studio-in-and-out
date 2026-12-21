@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Smartphone } from "lucide-react";
+import { Smartphone, X } from "lucide-react";
 
 type PromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 let deferred: PromptEvent | null = null;
@@ -20,11 +20,47 @@ const standalone = () =>
   (window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
 const ios = () => typeof navigator !== "undefined" && /iPhone|iPad|iPod/.test(navigator.userAgent);
 
-/** Registers the offline helper for /admin. */
-export function useServiceWorker() {
+/**
+ * Makes /admin installable, but only once an admin has signed in: the app manifest and the
+ * offline helper are added then, so the sign-in page never offers to install anything.
+ */
+export function useInstallable(signedIn: boolean) {
   useEffect(() => {
+    if (!signedIn) return;
+    if (!document.querySelector('link[rel="manifest"]')) {
+      const l = document.createElement("link");
+      l.rel = "manifest";
+      l.href = "/admin/manifest.webmanifest";
+      document.head.appendChild(l);
+    }
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/admin/sw.js", { scope: "/admin" }).catch(() => {});
+    // signing out takes the install option away again
+    return () => { document.querySelector('link[rel="manifest"]')?.remove(); };
+  }, [signedIn]);
+}
+
+/** A card on Home inviting a signed-in admin to install the app; hidden once installed or dismissed. */
+export function InstallCard() {
+  const [, tick] = useState(0);
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => {
+    try { setHidden(localStorage.getItem("sio-install-dismissed") === "1"); } catch { setHidden(false); }
+    const f = () => tick((n) => n + 1);
+    listeners.add(f);
+    return () => { listeners.delete(f); };
   }, []);
+  if (hidden || standalone()) return null;
+  return (
+    <section className="adm-installcard">
+      <span className="ico"><Smartphone size={22} aria-hidden /></span>
+      <div>
+        <b>Install the app on this phone</b>
+        <small>Open your accounts from the home screen, full screen, even with a weak connection.</small>
+        <InstallButton />
+      </div>
+      <button className="adm-iconbtn" aria-label="Not now" onClick={() => { try { localStorage.setItem("sio-install-dismissed", "1"); } catch {} setHidden(true); }}><X size={18} aria-hidden /></button>
+    </section>
+  );
 }
 
 export function InstallButton() {

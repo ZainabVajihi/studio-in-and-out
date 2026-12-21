@@ -10,7 +10,7 @@ import { SettingsView } from "./SettingsView";
 import { Home } from "./Home";
 import { Dashboard } from "./Dashboard";
 import { UserMenu, Avatar } from "./UserMenu";
-import { useServiceWorker } from "./Install";
+import { useInstallable } from "./Install";
 
 type Tab = "home" | "add" | "ledger" | "reports" | "summary" | "vendors" | "settings";
 const NAV: { k: Tab; label: string; icon: typeof House }[] = [
@@ -24,7 +24,6 @@ const NAV: { k: Tab; label: string; icon: typeof House }[] = [
 const TITLES: Record<Tab, string> = { home: "Home", add: "New entry", ledger: "Ledger", reports: "Reports", summary: "Summary", vendors: "Vendors", settings: "Settings" };
 
 export function AdminApp() {
-  useServiceWorker();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [d, setD] = useState<Data | null>(null);
   const [avatars, setAvatars] = useState<Record<string, string>>({});
@@ -99,13 +98,15 @@ export function AdminApp() {
     await sb?.auth.signOut();
   }, []);
 
+  const email = (session?.user.email ?? "").toLowerCase();
+  const me: Admin | undefined = d?.admins.find((a) => a.email === email && a.active);
+  useInstallable(!!session && !!me);
+
   if (!sb) return <div className="adm-login"><p>The database isn&apos;t connected in this build.</p></div>;
   if (session === undefined) return <div className="adm-loading" aria-busy="true"><span className="adm-spin" />Loading…</div>;
   if (!session) return <Login />;
 
-  const email = (session.user.email ?? "").toLowerCase();
   if (!d) return <div className="adm-loading" aria-busy="true">{err ? <><CircleAlert size={28} aria-hidden />{err}<button className="adm-btn sm" onClick={reload}><RefreshCw size={16} aria-hidden /> Try again</button></> : <><span className="adm-spin" />Loading your accounts…</>}</div>;
-  const me: Admin | undefined = d.admins.find((a) => a.email === email && a.active);
   if (!me)
     return (
       <div className="adm-login">

@@ -26,3 +26,12 @@ if [ -n "${SITE_URL:-}" ]; then
   echo "Live site health: $health"
   [ "$(echo "$health" | jq -r .database)" = ok ] || { echo "Live site is not reading from the database"; exit 1; }
 fi
+
+# The admin app answers (sign-in page) and the website still works.
+if [ -n "${SITE_URL:-}" ]; then
+  for path in / /admin /projects; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' -m 30 "$SITE_URL$path")
+    echo "GET $path -> $code"
+    [ "$code" = 200 ] || { echo "$path is not answering"; exit 1; }
+  done
+fi

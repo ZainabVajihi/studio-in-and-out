@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: { absolute: "In & Out Admin" },
   description: "Studio In & Out accounts",
   robots: { index: false, follow: false },
-  manifest: "/admin/manifest.webmanifest",
+  // the app manifest is added after sign-in (see useInstallable), so install is offered only to admins
   icons: { icon: "/admin/icon-192.png", apple: "/admin/apple-touch-icon.png" },
   appleWebApp: { capable: true, title: "In & Out", statusBarStyle: "default" },
 };

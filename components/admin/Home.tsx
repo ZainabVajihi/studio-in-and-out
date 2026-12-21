@@ -2,6 +2,7 @@
 import { ArrowDownLeft, ArrowUpRight, Building2, ChevronRight, CircleAlert, Scale, Plus, Inbox } from "lucide-react";
 import { type Admin, type Data, money, fdate, today } from "@/lib/admin/data";
 import { Tip } from "./ui";
+import { InstallCard } from "./Install";
 
 type Props = {
   d: Data;
@@ -47,6 +48,8 @@ export function Home({ d, me, addEntry, openSite, avatars }: Props) {
         <p>{greeting()},</p>
         <h1>{me.name.split(" ")[0]}</h1>
       </section>
+
+      <InstallCard />
 
       <div className="adm-quick">
         <button className="adm-quickbtn pay" onClick={() => addEntry("pay")}>

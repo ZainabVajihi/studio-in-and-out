@@ -495,3 +495,18 @@ body:has(.adm, .adm-login, .adm-loading) { background: var(--plaster); }
   .adm-toast, .adm-sheet, .adm-sheet-bg, .adm-tip-pop { transition: none; animation: none; }
 }
 .adm-main { position: static; z-index: auto; }
+
+/* install invitation on Home (only after sign-in) */
+.adm-installcard {
+  display: flex; align-items: flex-start; gap: 12px; padding: 14px; margin-bottom: 14px; border-radius: var(--radius);
+  background: var(--ink); color: #fff; box-shadow: var(--shadow);
+}
+.adm-installcard .ico { display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 12px; background: var(--marigold); color: var(--ink); flex: none; }
+.adm-installcard > div { flex: 1; min-width: 0; }
+.adm-installcard b { display: block; font-weight: 600; }
+.adm-installcard small { display: block; color: #cfcdc7; font-size: 13px; }
+.adm-installcard .adm-btn { background: #fff; color: var(--ink) !important; border-color: #fff; margin-top: 10px; }
+.adm-installcard .adm-install-help { background: rgba(255, 255, 255, .1); color: #fff; margin-top: 10px; }
+.adm-installcard .adm-iconbtn { color: #cfcdc7; margin: -8px -8px 0 0; }
+.adm-installcard .adm-iconbtn:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+@media (min-width: 900px) { .adm-home .adm-installcard { grid-column: 1 / -1; } }
