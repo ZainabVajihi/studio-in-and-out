@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Smartphone } from "lucide-react";
 
 type PromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 let deferred: PromptEvent | null = null;
@@ -39,12 +40,12 @@ export function InstallButton() {
   if (deferred)
     return (
       <button className="adm-btn sm" onClick={async () => { await deferred!.prompt(); deferred = null; tick((n) => n + 1); }}>
-        Install app on this phone
+        <Smartphone size={16} aria-hidden /> Install app on this phone
       </button>
     );
   return (
     <>
-      <button className="adm-btn sm" onClick={() => setHelp(!help)}>Install app on this phone</button>
+      <button className="adm-btn sm ghost" onClick={() => setHelp(!help)}><Smartphone size={16} aria-hidden /> Install app on this phone</button>
       {help && (
         <p className="adm-hint adm-install-help">
           {ios()

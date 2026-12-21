@@ -1,38 +1,49 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { type Admin, type Data, sb, emptyData, loadAll, saveSnapshot, readSnapshot, clearSnapshot, friendlyError } from "@/lib/admin/data";
+import { House, BookOpen, ChartPie, ChartColumn, Store, Settings, Plus, Ellipsis, WifiOff, CircleCheck, CircleAlert, RefreshCw } from "lucide-react";
+import { type Admin, type Data, sb, loadAll, saveSnapshot, readSnapshot, clearSnapshot, friendlyError, avatarUrls } from "@/lib/admin/data";
 import { Login } from "./Login";
 import { EntryForm } from "./EntryForm";
 import { Ledger, Summary, Vendors } from "./Reports";
 import { SettingsView } from "./SettingsView";
+import { Home } from "./Home";
+import { Dashboard } from "./Dashboard";
+import { UserMenu, Avatar } from "./UserMenu";
 import { useServiceWorker } from "./Install";
 
-const TABS = [
-  ["pay", "Payment"],
-  ["credit", "Credit"],
-  ["ledger", "Ledger"],
-  ["summary", "Summary"],
-  ["vendors", "Vendors"],
-  ["settings", "Settings"],
-] as const;
-type Tab = (typeof TABS)[number][0];
+type Tab = "home" | "add" | "ledger" | "reports" | "summary" | "vendors" | "settings";
+const NAV: { k: Tab; label: string; icon: typeof House }[] = [
+  { k: "home", label: "Home", icon: House },
+  { k: "ledger", label: "Ledger", icon: BookOpen },
+  { k: "reports", label: "Reports", icon: ChartColumn },
+  { k: "summary", label: "Summary", icon: ChartPie },
+  { k: "vendors", label: "Vendors", icon: Store },
+  { k: "settings", label: "Settings", icon: Settings },
+];
+const TITLES: Record<Tab, string> = { home: "Home", add: "New entry", ledger: "Ledger", reports: "Reports", summary: "Summary", vendors: "Vendors", settings: "Settings" };
 
 export function AdminApp() {
   useServiceWorker();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [d, setD] = useState<Data | null>(null);
+  const [avatars, setAvatars] = useState<Record<string, string>>({});
   const [savedAt, setSavedAt] = useState<number | null>(null); // set when showing offline data
   const [err, setErr] = useState("");
-  const [tab, setTab] = useState<Tab>("pay");
+  const [tab, setTabRaw] = useState<Tab>("home");
+  const [kind, setKind] = useState<"pay" | "credit">("pay");
   const [ledgerSite, setLedgerSite] = useState<number | null>(null);
-  const [toast, setToast] = useState("");
+  const [menu, setMenu] = useState(false);
+  const [toast, setToast] = useState<{ m: string; bad: boolean } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  const setTab = useCallback((t: Tab) => { setTabRaw(t); window.scrollTo({ top: 0 }); }, []);
+
   const flash = useCallback((m: string) => {
-    setToast(m);
+    const bad = /n't|not |no |error|wrong|fail|please|too /i.test(m);
+    setToast({ m, bad });
     clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(""), 3500);
+    toastTimer.current = setTimeout(() => setToast(null), 3500);
   }, []);
 
   // ---- who is signed in ----
@@ -51,6 +62,7 @@ export function AdminApp() {
       setSavedAt(null);
       setErr("");
       saveSnapshot(fresh);
+      avatarUrls(fresh.admins).then(setAvatars).catch(() => {});
     } catch (e) {
       const snap = readSnapshot();
       if (snap) { setD((cur) => cur ?? snap.d); setSavedAt(snap.at); }
@@ -83,51 +95,103 @@ export function AdminApp() {
   const signOut = useCallback(async () => {
     clearSnapshot();
     setD(null);
+    setTabRaw("home");
     await sb?.auth.signOut();
   }, []);
 
-  if (!sb) return <div className="adm-login"><p>The database isn't connected in this build.</p></div>;
-  if (session === undefined) return <div className="adm-loading" aria-busy="true">Loading…</div>;
+  if (!sb) return <div className="adm-login"><p>The database isn&apos;t connected in this build.</p></div>;
+  if (session === undefined) return <div className="adm-loading" aria-busy="true"><span className="adm-spin" />Loading…</div>;
   if (!session) return <Login />;
 
   const email = (session.user.email ?? "").toLowerCase();
-  if (!d) return <div className="adm-loading" aria-busy="true">{err || "Loading your accounts…"}</div>;
+  if (!d) return <div className="adm-loading" aria-busy="true">{err ? <><CircleAlert size={28} aria-hidden />{err}<button className="adm-btn sm" onClick={reload}><RefreshCw size={16} aria-hidden /> Try again</button></> : <><span className="adm-spin" />Loading your accounts…</>}</div>;
   const me: Admin | undefined = d.admins.find((a) => a.email === email && a.active);
   if (!me)
     return (
       <div className="adm-login">
+        <img src="/assets/logo.png" alt="Studio In & Out" width={150} height={67} />
         <h1>No access</h1>
         <p><b>{email}</b> isn&apos;t on the admin list, or its access was removed. Ask an owner to add you in Settings.</p>
         <button className="adm-btn" onClick={signOut}>Sign out</button>
       </div>
     );
 
+  const add = (k: "pay" | "credit") => { setKind(k); setTab("add"); };
+  const openSite = (id: number) => { setLedgerSite(id); setTab("ledger"); };
+  const myAvatar = avatars[me.email];
+
   return (
     <div className="adm">
-      <header className="adm-top">
-        <div className="adm-brand">
-          <img src="/assets/logo.png" alt="Studio In & Out" width={90} height={40} />
+      {/* laptop: sidebar */}
+      <aside className="adm-side" aria-label="Main menu">
+        <div className="adm-side-brand">
+          <img src="/assets/logo.png" alt="Studio In & Out" width={110} height={49} />
           <span>Accounts</span>
         </div>
-        <span className="adm-me">{me.name}</span>
-      </header>
-      <nav className="adm-tabs" aria-label="Sections">
-        {TABS.map(([k, label]) => (
-          <button key={k} className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>{label}</button>
+        <button className="adm-btn adm-side-add" onClick={() => add("pay")}><Plus size={18} aria-hidden /> New entry</button>
+        <nav>
+          {NAV.map(({ k, label, icon: Icon }) => (
+            <button key={k} className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
+              <Icon size={20} aria-hidden /> {label}
+            </button>
+          ))}
+        </nav>
+        <button className="adm-side-user" onClick={() => setMenu(true)} aria-label="Account menu">
+          <Avatar name={me.name} url={myAvatar} size={36} />
+          <span><b>{me.name}</b><small>{me.role === "owner" ? "Owner" : "Staff"}</small></span>
+          <Ellipsis size={18} aria-hidden />
+        </button>
+      </aside>
+
+      <div className="adm-body">
+        {/* phone: top bar */}
+        <header className="adm-top">
+          <img src="/assets/logo.png" alt="Studio In & Out" width={64} height={29} className="adm-top-logo" />
+          <h1 className="adm-top-title">{TITLES[tab]}</h1>
+          <button className="adm-top-av" onClick={() => setMenu(true)} aria-label="Account menu"><Avatar name={me.name} url={myAvatar} size={34} /></button>
+        </header>
+
+        {savedAt && (
+          <p className="adm-offline"><WifiOff size={16} aria-hidden /> Offline. Showing data from {new Date(savedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}. New entries can&apos;t be saved until you&apos;re back online.</p>
+        )}
+
+        <main className="adm-main">
+          {tab === "home" && <Home d={d} me={me} addEntry={add} openSite={openSite} avatars={avatars} />}
+          {tab === "add" && <EntryForm key={kind} kind={kind} setKind={setKind} d={d} onSaved={done} />}
+          {tab === "ledger" && <Ledger d={d} me={me} flash={done} siteId={ledgerSite} setSiteId={setLedgerSite} addEntry={add} avatars={avatars} />}
+          {tab === "reports" && <Dashboard d={d} openSite={openSite} />}
+          {tab === "summary" && <Summary d={d} openSite={openSite} />}
+          {tab === "vendors" && <Vendors d={d} />}
+          {tab === "settings" && <SettingsView d={d} me={me} flash={done} avatars={avatars} />}
+        </main>
+      </div>
+
+      {/* phone: bottom navigation */}
+      <nav className="adm-bottom" aria-label="Main menu">
+        {NAV.slice(0, 2).map(({ k, label, icon: Icon }) => (
+          <button key={k} className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
+            <Icon size={22} aria-hidden /><span>{label}</span>
+          </button>
         ))}
+        <button className={"adm-fab" + (tab === "add" ? " on" : "")} onClick={() => add(kind)} aria-label="New entry">
+          <Plus size={28} strokeWidth={2.4} aria-hidden />
+        </button>
+        {NAV.slice(2, 3).map(({ k, label, icon: Icon }) => (
+          <button key={k} className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
+            <Icon size={22} aria-hidden /><span>{label}</span>
+          </button>
+        ))}
+        <button className={tab === "summary" || tab === "vendors" || tab === "settings" ? "on" : ""} onClick={() => setMenu(true)}>
+          <Ellipsis size={22} aria-hidden /><span>More</span>
+        </button>
       </nav>
-      {savedAt && (
-        <p className="adm-offline">Offline. Showing data from {new Date(savedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}. New entries can&apos;t be saved until you&apos;re back online.</p>
-      )}
-      <main className="adm-main">
-        {tab === "pay" && <EntryForm key="pay" kind="pay" d={d} onSaved={done} />}
-        {tab === "credit" && <EntryForm key="credit" kind="credit" d={d} onSaved={done} />}
-        {tab === "ledger" && <Ledger d={d} me={me} flash={done} siteId={ledgerSite} setSiteId={setLedgerSite} />}
-        {tab === "summary" && <Summary d={d} openSite={(id) => { setLedgerSite(id); setTab("ledger"); }} />}
-        {tab === "vendors" && <Vendors d={d} />}
-        {tab === "settings" && <SettingsView d={d} me={me} flash={done} signOut={signOut} />}
-      </main>
-      <div className={"adm-toast" + (toast ? " show" : "")} role="status" aria-live="polite">{toast}</div>
+
+      <UserMenu me={me} avatar={myAvatar} open={menu} onClose={() => setMenu(false)} flash={done} signOut={signOut} go={(t) => setTab(t)} />
+
+      <div className={"adm-toast" + (toast ? " show" : "") + (toast?.bad ? " bad" : "")} role="status" aria-live="polite">
+        {toast && (toast.bad ? <CircleAlert size={18} aria-hidden /> : <CircleCheck size={18} aria-hidden />)}
+        {toast?.m}
+      </div>
     </div>
   );
 }

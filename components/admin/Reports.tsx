@@ -1,9 +1,9 @@
 "use client";
 import { useMemo, useState } from "react";
+import { ArrowDownLeft, ArrowUpRight, Building2, ChevronRight, Download, Inbox, Pencil, Plus, RotateCcw, Search, Trash2, X, Hash, UserRound } from "lucide-react";
 import { type Admin, type Data, type Entry, sb, money, fdate, fyOf, fyLabel, MONTHS, nameKey, friendlyError, downloadCsv, fromPaise } from "@/lib/admin/data";
 import { EntryForm } from "./EntryForm";
-
-type Common = { d: Data; me: Admin; flash: (m: string) => void };
+import { Tip, Sheet, Field } from "./ui";
 
 const live = (d: Data) => d.entries.filter((e) => !e.deleted_at);
 const byDate = (a: Entry, b: Entry) => (a.entry_date === b.entry_date ? a.created_at.localeCompare(b.created_at) : a.entry_date < b.entry_date ? -1 : 1);
@@ -13,23 +13,34 @@ function siteNames(d: Data) {
   const used = new Set(live(d).map((e) => e.site_id));
   return d.sites.filter((s) => used.has(s.id) || !s.archived).sort((a, b) => a.name.localeCompare(b.name));
 }
-
 function who(d: Data, email: string | null) {
   if (!email) return "";
   return d.admins.find((a) => a.email === email)?.name ?? email;
 }
+function Empty({ text, action }: { text: string; action?: React.ReactNode }) {
+  return <div className="adm-card adm-emptystate"><Inbox size={36} aria-hidden /><p>{text}</p>{action}</div>;
+}
 
 // ---------------------------------------------------------------- Ledger
-export function Ledger({ d, me, flash, siteId, setSiteId }: Common & { siteId: number | null; setSiteId: (id: number) => void }) {
+type LedgerProps = {
+  d: Data; me: Admin; flash: (m: string) => void;
+  siteId: number | null; setSiteId: (id: number) => void;
+  addEntry: (k: "pay" | "credit") => void; avatars: Record<string, string>;
+};
+
+export function Ledger({ d, me, flash, siteId, setSiteId, addEntry, avatars }: LedgerProps) {
   const sites = siteNames(d);
   const [editing, setEditing] = useState<Entry | null>(null);
-  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Entry | null>(null);
+  const [confirmDel, setConfirmDel] = useState(false);
   const [showDeleted, setShowDeleted] = useState(false);
-  const [open, setOpen] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [only, setOnly] = useState<"all" | "pay" | "credit">("all");
   const owner = me.role === "owner";
   const cur = d.settings.currency;
 
-  if (!sites.length) return <div className="adm-card adm-empty">No entries yet. Add a payment or credit first.</div>;
+  if (!sites.length)
+    return <Empty text="No entries yet. Add a payment or credit to start a site's account book." action={<button className="adm-btn sm" onClick={() => addEntry("pay")}><Plus size={16} aria-hidden /> New entry</button>} />;
   const site = sites.find((s) => s.id === siteId) ?? sites[0];
   const rows = live(d).filter((e) => e.site_id === site.id).sort(byDate);
   const deleted = d.entries.filter((e) => e.deleted_at && e.site_id === site.id).sort(byDate);
@@ -40,11 +51,18 @@ export function Ledger({ d, me, flash, siteId, setSiteId }: Common & { siteId: n
     if (e.type === "credit") { bal += e.amount; cr += e.amount; } else { bal -= e.amount; dr += e.amount; }
     return { e, bal };
   });
+  const needle = q.trim().toLowerCase();
+  const shown = lines.filter(({ e }) =>
+    (only === "all" || e.type === only) &&
+    (!needle || [party(e), e.note, e.ref_no, fdate(e.entry_date), String(e.amount / 100)].some((x) => x?.toLowerCase().includes(needle))),
+  );
+  const filtered = only !== "all" || !!needle;
 
   async function setDeleted(e: Entry, del: boolean) {
     const { error } = await sb!.from("entries").update({ deleted_at: del ? new Date().toISOString() : null }).eq("id", e.id);
-    setConfirmDel(null);
-    flash(error ? friendlyError(error) : del ? "Entry deleted. You can restore it below." : "Entry restored ✓");
+    setConfirmDel(false);
+    setPicked(null);
+    flash(error ? friendlyError(error) : del ? "Entry deleted. You can restore it at the bottom of the ledger." : "Entry restored");
   }
 
   function csv() {
@@ -59,125 +77,156 @@ export function Ledger({ d, me, flash, siteId, setSiteId }: Common & { siteId: n
     ]);
   }
 
-  const detail = (e: Entry) => (
-    <div className="adm-detail">
-      <span>
-        {e.ref_no && <>Ref. {e.ref_no} · </>}
-        Added by {who(d, e.created_by)} on {new Date(e.created_at).toLocaleDateString("en-IN")}
-        {e.updated_by && <> · edited by {who(d, e.updated_by)}</>}
-      </span>
-      {owner && (confirmDel === e.id ? (
-        <span className="adm-row-actions">
-          <button className="adm-btn sm danger" onClick={() => setDeleted(e, true)}>Delete this entry?</button>
-          <button className="adm-btn sm ghost" onClick={() => setConfirmDel(null)}>Cancel</button>
-        </span>
-      ) : (
-        <span className="adm-row-actions">
-          <button className="adm-btn sm ghost" onClick={() => setEditing(e)}>Edit</button>
-          <button className="adm-btn sm ghost" onClick={() => setConfirmDel(e.id)}>Delete</button>
-        </span>
-      ))}
-    </div>
-  );
-  const toggle = (id: string) => setOpen(open === id ? null : id);
-
   if (editing)
-    return (
-      <EntryForm kind={editing.type} d={d} entry={editing} onCancel={() => setEditing(null)} onSaved={(m) => { setEditing(null); flash(m); }} />
-    );
+    return <EntryForm kind={editing.type} d={d} entry={editing} onCancel={() => setEditing(null)} onSaved={(m) => { setEditing(null); flash(m); }} />;
+
+  const AddedBy = ({ e }: { e: Entry }) => {
+    const a = d.admins.find((x) => x.email === e.created_by);
+    if (!a) return null;
+    return avatars[a.email]
+      ? <img className="adm-mini-av" src={avatars[a.email]} alt="" title={`Added by ${a.name}`} />
+      : <span className="adm-mini-av" title={`Added by ${a.name}`} aria-hidden>{a.name[0]}</span>;
+  };
 
   return (
     <div className="adm-card">
       <div className="adm-head">
         <h2>Account book</h2>
-        <button className="adm-btn sm ghost" onClick={csv}>Download CSV</button>
+        <button className="adm-btn sm ghost" onClick={csv} title="Download this site's ledger for Excel"><Download size={16} aria-hidden /> CSV</button>
       </div>
       <label htmlFor="lsite" className="adm-sr">Site</label>
-      <select id="lsite" className="adm-sitepick" value={site.id} onChange={(e) => setSiteId(Number(e.target.value))}>
-        {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-      </select>
+      <Field icon={Building2}>
+        <select id="lsite" className="adm-sitepick" value={site.id} onChange={(e) => { setSiteId(Number(e.target.value)); setQ(""); }}>
+          {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+      </Field>
 
       <div className="adm-stats">
-        <div><span>Paid</span><b>{money(dr, cur)}</b></div>
-        <div><span>Received</span><b>{money(cr, cur)}</b></div>
+        <div><span><ArrowUpRight size={13} aria-hidden /> Paid</span><b>{money(dr, cur)}</b></div>
+        <div><span><ArrowDownLeft size={13} aria-hidden /> Received</span><b>{money(cr, cur)}</b></div>
         <div className={cr - dr < 0 ? "neg" : ""}><span>Balance</span><b>{money(cr - dr, cur)}</b></div>
       </div>
 
-      {/* phones: one entry per row, name and amount on top, date and balance below */}
+      {rows.length > 0 && (
+        <div className="adm-filter">
+          <div className="adm-search">
+            <Field icon={Search}>
+              <input type="search" aria-label="Search this ledger" placeholder="Search name, note, ref. or amount" value={q} onChange={(e) => setQ(e.target.value)} />
+            </Field>
+            {q && <button className="adm-iconbtn adm-clear" aria-label="Clear search" onClick={() => setQ("")}><X size={18} aria-hidden /></button>}
+          </div>
+          <div className="adm-seg small" role="radiogroup" aria-label="Show">
+            {([["all", "All"], ["pay", "Paid"], ["credit", "Received"]] as const).map(([k, l]) => (
+              <button key={k} role="radio" aria-checked={only === k} className={only === k ? "on" : ""} onClick={() => setOnly(k)}>{l}</button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* phones: one entry per row */}
       <ul className="adm-booklist">
-        {lines.length === 0 && <li className="adm-empty">No entries for this site.</li>}
-        {lines.map(({ e, bal }) => (
-          <li key={e.id} className={open === e.id ? "open" : ""}>
-            <button className="adm-bookrow" aria-expanded={open === e.id} onClick={() => toggle(e.id)}>
-              <span className="who">{party(e)}</span>
-              <span className={"amt " + (e.type === "pay" ? "out" : "in")}>{e.type === "pay" ? "−" : "+"}{money(e.amount, cur)}</span>
-              <span className="sub">{fdate(e.entry_date)}{e.note ? ` · ${e.note}` : ""}</span>
-              <span className={"bal" + (bal < 0 ? " neg" : "")}>Bal. {money(bal, cur)}</span>
+        {rows.length === 0 && <li className="adm-empty">No entries for this site yet.</li>}
+        {rows.length > 0 && shown.length === 0 && <li className="adm-empty">Nothing matches. <button className="adm-link" onClick={() => { setQ(""); setOnly("all"); }}>Clear filters</button></li>}
+        {shown.map(({ e, bal }) => (
+          <li key={e.id}>
+            <button className="adm-bookrow" onClick={() => { setPicked(e); setConfirmDel(false); }}>
+              <span className={"adm-dot " + (e.type === "pay" ? "red" : "green")}>{e.type === "pay" ? <ArrowUpRight size={16} aria-hidden /> : <ArrowDownLeft size={16} aria-hidden />}</span>
+              <span className="who">{party(e)}<small>{fdate(e.entry_date)}{e.note ? ` · ${e.note}` : ""}</small></span>
+              <span className="nums">
+                <span className={"amt " + (e.type === "pay" ? "out" : "in")}>{e.type === "pay" ? "−" : "+"}{money(e.amount, cur)}</span>
+                {!filtered && <span className={"bal" + (bal < 0 ? " neg" : "")}>Bal. {money(bal, cur)}</span>}
+              </span>
             </button>
-            {open === e.id && detail(e)}
           </li>
         ))}
       </ul>
 
+      {/* laptop: the account-book table */}
       <div className="adm-tbl adm-book-wrap">
         <table className="adm-book">
           <thead>
-            <tr><th>Date</th><th>Particulars</th><th className="n wide">Paid (Dr)</th><th className="n wide">Received (Cr)</th><th className="n narrow">Amount</th><th className="n">Balance</th></tr>
+            <tr><th>Date</th><th>Particulars</th><th>Ref. no.</th><th className="n">Paid (Dr)</th><th className="n">Received (Cr)</th>{!filtered && <th className="n">Balance</th>}<th aria-label="Added by" /></tr>
           </thead>
           <tbody>
-            {lines.length === 0 && <tr><td colSpan={6} className="adm-empty">No entries for this site.</td></tr>}
-            {lines.map(({ e, bal }) => (
-              <FragmentRow key={e.id}>
-                <tr className={open === e.id ? "open" : ""} onClick={() => toggle(e.id)} aria-expanded={open === e.id} tabIndex={0}
-                  onKeyDown={(k) => { if (k.key === "Enter") toggle(e.id); }}>
-                  <td>{fdate(e.entry_date)}</td>
-                  <td className="part">
-                    {party(e)}
-                    {e.note && <small>{e.note}</small>}
-                  </td>
-                  <td className="n wide">{e.type === "pay" ? money(e.amount, cur) : ""}</td>
-                  <td className="n wide">{e.type === "credit" ? money(e.amount, cur) : ""}</td>
-                  <td className={"n narrow " + (e.type === "pay" ? "out" : "in")}>{e.type === "pay" ? "−" : "+"}{money(e.amount, cur)}</td>
-                  <td className={"n" + (bal < 0 ? " neg" : "")}>{money(bal, cur)}</td>
-                </tr>
-                {open === e.id && (
-                  <tr className="detail">
-                    <td colSpan={6}>{detail(e)}
-                    </td>
-                  </tr>
-                )}
-              </FragmentRow>
+            {shown.length === 0 && <tr><td colSpan={7} className="adm-empty">{rows.length ? "Nothing matches." : "No entries for this site yet."}</td></tr>}
+            {shown.map(({ e, bal }) => (
+              <tr key={e.id} tabIndex={0} onClick={() => { setPicked(e); setConfirmDel(false); }} onKeyDown={(k) => { if (k.key === "Enter") { setPicked(e); setConfirmDel(false); } }}>
+                <td>{fdate(e.entry_date)}</td>
+                <td className="part">{party(e)}{e.note && <small>{e.note}</small>}</td>
+                <td className="ref">{e.ref_no}</td>
+                <td className="n out">{e.type === "pay" ? money(e.amount, cur) : ""}</td>
+                <td className="n in">{e.type === "credit" ? money(e.amount, cur) : ""}</td>
+                {!filtered && <td className={"n" + (bal < 0 ? " neg" : "")}>{money(bal, cur)}</td>}
+                <td><AddedBy e={e} /></td>
+              </tr>
             ))}
           </tbody>
-          <tfoot className="wide">
-            <tr><td colSpan={2}>Total</td><td className="n">{money(dr, cur)}</td><td className="n">{money(cr, cur)}</td><td className={"n" + (cr - dr < 0 ? " neg" : "")}>{money(cr - dr, cur)}</td></tr>
-          </tfoot>
+          {!filtered && (
+            <tfoot>
+              <tr><td colSpan={3}>Total</td><td className="n">{money(dr, cur)}</td><td className="n">{money(cr, cur)}</td><td className={"n" + (cr - dr < 0 ? " neg" : "")}>{money(cr - dr, cur)}</td><td /></tr>
+            </tfoot>
+          )}
         </table>
       </div>
-      <p className="adm-hint">Tap an entry to see who added it{owner ? ", or to edit or delete it" : ""}.</p>
+      <p className="adm-hint">{filtered ? "Running balance is hidden while filtering." : `Tap an entry to see its details${owner ? ", edit or delete it" : ""}.`}</p>
 
       {owner && deleted.length > 0 && (
         <div className="adm-deleted">
           <button className="adm-link" onClick={() => setShowDeleted(!showDeleted)}>
-            {showDeleted ? "Hide" : "Show"} deleted entries ({deleted.length})
+            <Trash2 size={15} aria-hidden /> {showDeleted ? "Hide" : "Show"} deleted entries ({deleted.length})
           </button>
           {showDeleted && (
             <ul>
               {deleted.map((e) => (
                 <li key={e.id}>
                   <span>{fdate(e.entry_date)} · {party(e)} · {money(e.amount, cur)} <small>deleted by {who(d, e.deleted_by)}</small></span>
-                  <button className="adm-btn sm ghost" onClick={() => setDeleted(e, false)}>Restore</button>
+                  <button className="adm-btn sm ghost" onClick={() => setDeleted(e, false)}><RotateCcw size={15} aria-hidden /> Restore</button>
                 </li>
               ))}
             </ul>
           )}
         </div>
       )}
+
+      <Sheet open={!!picked} onClose={() => setPicked(null)} title={picked?.type === "pay" ? "Payment" : "Credit"}>
+        {picked && (
+          <div className="adm-entry">
+            <div className={"adm-entry-amt " + (picked.type === "pay" ? "out" : "in")}>
+              {picked.type === "pay" ? <ArrowUpRight size={22} aria-hidden /> : <ArrowDownLeft size={22} aria-hidden />}
+              {money(picked.amount, cur)}
+            </div>
+            <dl>
+              <dt>{picked.type === "pay" ? "Paid to" : "Received by"}</dt><dd>{picked.type === "pay" ? party(picked) : picked.mode}</dd>
+              <dt>Site</dt><dd>{site.name}</dd>
+              <dt>Date</dt><dd>{fdate(picked.entry_date)}</dd>
+              {picked.ref_no && <><dt><Hash size={14} aria-hidden /> Ref. no.</dt><dd>{picked.ref_no}</dd></>}
+              {picked.note && <><dt>Note</dt><dd>{picked.note}</dd></>}
+              <dt><UserRound size={14} aria-hidden /> Added by</dt><dd>{who(d, picked.created_by)}, {new Date(picked.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</dd>
+              {picked.updated_by && <><dt>Last edited</dt><dd>{who(d, picked.updated_by)}, {new Date(picked.updated_at!).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</dd></>}
+            </dl>
+            {owner ? (
+              confirmDel ? (
+                <div className="adm-confirm">
+                  <p>Delete this entry? It will move to “deleted entries”, where an owner can restore it.</p>
+                  <div className="adm-actions">
+                    <button className="adm-btn ghost" onClick={() => setConfirmDel(false)}>Cancel</button>
+                    <button className="adm-btn danger" onClick={() => setDeleted(picked, true)}><Trash2 size={18} aria-hidden /> Delete</button>
+                  </div>
+                </div>
+              ) : (
+                <div className="adm-actions">
+                  <button className="adm-btn ghost" onClick={() => setConfirmDel(true)}><Trash2 size={18} aria-hidden /> Delete</button>
+                  <button className="adm-btn" onClick={() => { setEditing(picked); setPicked(null); }}><Pencil size={18} aria-hidden /> Edit</button>
+                </div>
+              )
+            ) : (
+              <p className="adm-hint">Only owners can edit or delete entries.</p>
+            )}
+          </div>
+        )}
+      </Sheet>
     </div>
   );
-}
-function FragmentRow({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
 }
 
 // ---------------------------------------------------------------- Summary
@@ -185,7 +234,7 @@ export function Summary({ d, openSite }: { d: Data; openSite: (id: number) => vo
   const cur = d.settings.currency;
   const limit = Math.round(d.settings.green_limit * 100);
   const sites = siteNames(d);
-  if (!sites.length) return <div className="adm-card adm-empty">No sites yet.</div>;
+  if (!sites.length) return <Empty text="No sites yet." />;
   let T = 0, U = 0;
   const rows = sites.map((s) => {
     let cr = 0, dr = 0;
@@ -194,21 +243,26 @@ export function Summary({ d, openSite }: { d: Data; openSite: (id: number) => vo
     return { s, cr, dr, b: cr - dr };
   });
   const tone = (b: number) => (b < 0 ? "red" : b >= limit ? "green" : "orange");
+  const count = (t: string) => rows.filter((r) => tone(r.b) === t).length;
   return (
     <div className="adm-card">
-      <h2>Account summary</h2>
+      <div className="adm-head">
+        <h2>Account summary</h2>
+        <Tip>Each site&apos;s money received, money used and what&apos;s left. Colours use the green limit of {money(limit, cur)}, which owners can change in Settings.</Tip>
+      </div>
       <div className="adm-legend">
-        <span className="adm-tag red">Negative</span>
-        <span className="adm-tag orange">Below {money(limit, cur)}</span>
-        <span className="adm-tag green">{money(limit, cur)} and above</span>
+        <span className="adm-tag red">{count("red")} negative</span>
+        <span className="adm-tag orange">{count("orange")} below {money(limit, cur)}</span>
+        <span className="adm-tag green">{count("green")} healthy</span>
       </div>
       <ul className="adm-sumlist">
         {rows.map((r) => (
           <li key={r.s.id}>
             <button className={"adm-sumrow " + tone(r.b)} onClick={() => openSite(r.s.id)}>
-              <span className="who">{r.s.name}</span>
-              <span className="amt">{money(r.b, cur)}</span>
+              <span className="who"><Building2 size={16} aria-hidden /> {r.s.name}</span>
+              <span className="amt">{money(r.b, cur)} <ChevronRight size={16} aria-hidden /></span>
               <span className="sub">Received {money(r.cr, cur)} · Used {money(r.dr, cur)}</span>
+              {r.cr > 0 && <span className="bar" aria-hidden><i style={{ width: `${Math.min(100, Math.max(0, (r.dr / r.cr) * 100))}%` }} /></span>}
             </button>
           </li>
         ))}
@@ -220,7 +274,7 @@ export function Summary({ d, openSite }: { d: Data; openSite: (id: number) => vo
       </ul>
       <div className="adm-tbl adm-sum-wrap">
         <table>
-          <thead><tr><th>Site</th><th className="n">Received</th><th className="n">Used</th><th className="n">Balance left</th></tr></thead>
+          <thead><tr><th>Site</th><th className="n">Received</th><th className="n">Used</th><th className="n">Balance left</th><th>Used so far</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.s.id} className={"tone " + tone(r.b)} onClick={() => openSite(r.s.id)} tabIndex={0} onKeyDown={(k) => { if (k.key === "Enter") openSite(r.s.id); }}>
@@ -228,13 +282,14 @@ export function Summary({ d, openSite }: { d: Data; openSite: (id: number) => vo
                 <td className="n">{money(r.cr, cur)}</td>
                 <td className="n">{money(r.dr, cur)}</td>
                 <td className="n"><b>{money(r.b, cur)}</b></td>
+                <td>{r.cr > 0 ? <span className="bar" title={`${Math.round((r.dr / r.cr) * 100)}% of money received is used`}><i style={{ width: `${Math.min(100, (r.dr / r.cr) * 100)}%` }} /></span> : "–"}</td>
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><td>All sites</td><td className="n">{money(T, cur)}</td><td className="n">{money(U, cur)}</td><td className="n">{money(T - U, cur)}</td></tr></tfoot>
+          <tfoot><tr><td>All sites</td><td className="n">{money(T, cur)}</td><td className="n">{money(U, cur)}</td><td className="n">{money(T - U, cur)}</td><td /></tr></tfoot>
         </table>
       </div>
-      <p className="adm-hint">Tap a site to open its account book.</p>
+      <p className="adm-hint">Tap a site to open its account book. The bar shows how much of the money received has been used.</p>
     </div>
   );
 }
@@ -247,7 +302,7 @@ export function Vendors({ d }: { d: Data }) {
   const fys = useMemo(() => [...new Set(pays.map((e) => fyOf(e.entry_date, start)))].sort(), [pays, start]);
   const [per, setPer] = useState<"month" | "quarter" | "annual">("month");
   const [fyPick, setFy] = useState<number | null>(null);
-  if (!pays.length) return <div className="adm-card adm-empty">No payments yet.</div>;
+  if (!pays.length) return <Empty text="No payments yet. Vendor totals appear here once payments are entered." />;
   const fy = fyPick !== null && fys.includes(fyPick) ? fyPick : fys[fys.length - 1];
 
   const cols =
@@ -274,29 +329,32 @@ export function Vendors({ d }: { d: Data }) {
   const list = [...map.values()].sort((a, b) => b.t - a.t);
   const tot = cols.map((_, i) => list.reduce((s, r) => s + r.c[i], 0));
   const gt = list.reduce((s, r) => s + r.t, 0);
+  const top = list[0]?.t || 1;
 
   return (
     <div className="adm-card">
       <div className="adm-head">
         <h2>Vendor-wise payments</h2>
-        <button className="adm-btn sm ghost" onClick={() => downloadCsv(`Vendors ${per === "annual" ? "all years" : "FY " + fyLabel(fy, start)}.csv`, [
+        <button className="adm-btn sm ghost" title="Download for Excel" onClick={() => downloadCsv(`Vendors ${per === "annual" ? "all years" : "FY " + fyLabel(fy, start)}.csv`, [
           ["Vendor", ...cols, "Total"],
           ...list.map((r) => [r.name, ...r.c.map(fromPaise), fromPaise(r.t)]),
           ["All vendors", ...tot.map(fromPaise), fromPaise(gt)],
-        ])}>Download CSV</button>
+        ])}><Download size={16} aria-hidden /> CSV</button>
       </div>
-      <div className="adm-two">
-        <select aria-label="Period" value={per} onChange={(e) => setPer(e.target.value as typeof per)}>
-          <option value="month">Monthly</option>
-          <option value="quarter">Quarterly</option>
-          <option value="annual">Annual</option>
-        </select>
-        {per !== "annual" && (
-          <select aria-label="Financial year" value={fy} onChange={(e) => setFy(Number(e.target.value))}>
+      <div className="adm-seg small" role="radiogroup" aria-label="Period">
+        {([["month", "Monthly"], ["quarter", "Quarterly"], ["annual", "Annual"]] as const).map(([k, l]) => (
+          <button key={k} role="radio" aria-checked={per === k} className={per === k ? "on" : ""} onClick={() => setPer(k)}>{l}</button>
+        ))}
+      </div>
+      {per !== "annual" && (
+        <div className="adm-fy">
+          <label htmlFor="vfy">Financial year</label>
+          <select id="vfy" value={fy} onChange={(e) => setFy(Number(e.target.value))}>
             {fys.map((y) => <option key={y} value={y}>FY {fyLabel(y, start)}</option>)}
           </select>
-        )}
-      </div>
+          <Tip>The financial year runs {MONTHS[start - 1]} to {MONTHS[(start + 10) % 12]}. Owners can change this in Settings.</Tip>
+        </div>
+      )}
       <ul className="adm-sumlist adm-vendlist">
         {list.length === 0 && <li className="adm-empty">No payments in this period.</li>}
         {list.map((r) => (
@@ -304,6 +362,7 @@ export function Vendors({ d }: { d: Data }) {
             <span className="who">{r.name}</span>
             <span className="amt">{money(r.t, cur)}</span>
             <span className="sub">{r.c.map((v, i) => (v ? `${cols[i].replace(/ \(.*\)/, "")} ${money(v, cur)}` : "")).filter(Boolean).join(" · ")}</span>
+            <span className="bar" aria-hidden><i style={{ width: `${(r.t / top) * 100}%` }} /></span>
           </li>
         ))}
         {list.length > 0 && (

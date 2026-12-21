@@ -9,7 +9,7 @@ export const sb: SupabaseClient | null =
   url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "sio-admin" } }) : null;
 
 export type Role = "owner" | "staff";
-export type Admin = { email: string; name: string; role: Role; active: boolean };
+export type Admin = { email: string; name: string; role: Role; active: boolean; avatar_path?: string | null };
 export type Site = { id: number; name: string; archived: boolean };
 export type Party = { id: number; name: string; phone: string | null; trade: string | null };
 export type Mode = { id: number; name: string; sort_order: number };
@@ -152,4 +152,36 @@ export function downloadCsv(filename: string, rows: (string | number)[][]) {
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---------- profile photos (private folder; links last a week) ----------
+export async function avatarUrls(admins: Admin[]): Promise<Record<string, string>> {
+  const paths = admins.map((a) => a.avatar_path).filter((p): p is string => !!p);
+  if (!paths.length) return {};
+  const { data } = await sb!.storage.from("avatars").createSignedUrls(paths, 60 * 60 * 24 * 7);
+  const byPath = Object.fromEntries((data ?? []).filter((x) => x.signedUrl).map((x) => [x.path, x.signedUrl]));
+  return Object.fromEntries(admins.filter((a) => a.avatar_path && byPath[a.avatar_path]).map((a) => [a.email, byPath[a.avatar_path!]]));
+}
+
+/** Shrinks a phone photo to a small square JPEG before uploading it. */
+async function squareJpeg(file: File, size = 320): Promise<Blob> {
+  const img = await createImageBitmap(file);
+  const s = Math.min(img.width, img.height);
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  c.getContext("2d")!.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("Could not read that photo."))), "image/jpeg", 0.85));
+}
+
+export async function saveProfile(me: Admin, name: string, photo: File | null | "remove") {
+  let path = me.avatar_path ?? null;
+  if (photo === "remove") path = null;
+  else if (photo) {
+    path = `${me.email}/${Date.now()}.jpg`;
+    const { error } = await sb!.storage.from("avatars").upload(path, await squareJpeg(photo), { contentType: "image/jpeg" });
+    if (error) throw error;
+  }
+  const { error } = await sb!.rpc("update_my_profile", { new_name: name, new_avatar: path });
+  if (error) throw error;
+  if (me.avatar_path && me.avatar_path !== path) await sb!.storage.from("avatars").remove([me.avatar_path]);
 }
