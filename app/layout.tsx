@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Header } from "@/components/Header";
 import { Footer, WhatsAppButton } from "@/components/Footer";
 import { Effects } from "@/components/Effects";
+import { SiteChrome } from "@/components/SiteChrome";
 import { getSite } from "@/lib/content";
 // Brand fonts, served from this site (no request to Google)
 import "@fontsource/poppins/latin-300.css";
@@ -81,17 +82,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(studioSchema(site)) }} />
       </head>
       <body>
-        <div className="guides" aria-hidden="true">
-          <span></span>
-          <span></span>
-          <span></span>
-          <span></span>
-        </div>
-        <Header />
+        <SiteChrome>
+          <div className="guides" aria-hidden="true">
+            <span></span>
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+          <Header />
+        </SiteChrome>
         {children}
-        <Footer site={site} />
-        <WhatsAppButton number={site.studio.whatsapp} />
-        <Effects />
+        <SiteChrome>
+          <Footer site={site} />
+          <WhatsAppButton number={site.studio.whatsapp} />
+          <Effects />
+        </SiteChrome>
       </body>
     </html>
   );

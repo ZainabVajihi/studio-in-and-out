@@ -1,0 +1,155 @@
+"use client";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+// Logged-in session is kept on the phone, so the installed app opens straight in.
+export const sb: SupabaseClient | null =
+  url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: "sio-admin" } }) : null;
+
+export type Role = "owner" | "staff";
+export type Admin = { email: string; name: string; role: Role; active: boolean };
+export type Site = { id: number; name: string; archived: boolean };
+export type Party = { id: number; name: string; phone: string | null; trade: string | null };
+export type Mode = { id: number; name: string; sort_order: number };
+export type Settings = { green_limit: number; currency: string; fy_start_month: number };
+export type Entry = {
+  id: string;
+  type: "pay" | "credit";
+  site_id: number;
+  party_id: number | null;
+  mode: string | null;
+  amount: number; // in paise, so totals never pick up rounding errors
+  entry_date: string; // yyyy-mm-dd
+  note: string | null;
+  ref_no: string | null;
+  created_by: string;
+  created_at: string;
+  updated_by: string | null;
+  updated_at: string | null;
+  deleted_by: string | null;
+  deleted_at: string | null;
+};
+export type Data = { admins: Admin[]; sites: Site[]; parties: Party[]; modes: Mode[]; settings: Settings; entries: Entry[] };
+
+export const emptyData: Data = {
+  admins: [],
+  sites: [],
+  parties: [],
+  modes: [],
+  settings: { green_limit: 100000, currency: "₹", fy_start_month: 4 },
+  entries: [],
+};
+
+// Supabase returns at most 1000 rows per request, so read in pages.
+async function all<T>(table: string, order: string): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb!.from(table).select("*").order(order).range(from, from + 999);
+    if (error) throw error;
+    out.push(...(data as T[]));
+    if (data.length < 1000) return out;
+  }
+}
+
+export async function loadAll(): Promise<Data> {
+  const [admins, sites, parties, modes, settingsRows, entries] = await Promise.all([
+    all<Admin>("admins", "name"),
+    all<Site>("sites", "name"),
+    all<Party>("parties", "name"),
+    all<Mode>("payment_modes", "sort_order"),
+    all<{ green_limit: string; currency: string; fy_start_month: number }>("settings", "id"),
+    all<Omit<Entry, "amount"> & { amount: string }>("entries", "entry_date"),
+  ]);
+  const s = settingsRows[0];
+  return {
+    admins,
+    sites,
+    parties,
+    modes,
+    settings: s ? { green_limit: Number(s.green_limit), currency: s.currency, fy_start_month: s.fy_start_month } : emptyData.settings,
+    entries: entries.map((e) => ({ ...e, amount: toPaise(e.amount) })),
+  };
+}
+
+// ---------- the last loaded data, so the app opens offline ----------
+const SNAP = "sio-admin-snapshot";
+export function saveSnapshot(d: Data) {
+  try { localStorage.setItem(SNAP, JSON.stringify({ at: Date.now(), d })); } catch {}
+}
+export function readSnapshot(): { at: number; d: Data } | null {
+  try { const v = localStorage.getItem(SNAP); return v ? JSON.parse(v) : null; } catch { return null; }
+}
+export function clearSnapshot() {
+  try { localStorage.removeItem(SNAP); } catch {}
+}
+
+// ---------- names: one spelling per site / contractor ----------
+export const tidy = (s: string) => s.trim().replace(/\s+/g, " ");
+export const nameKey = (s: string) => tidy(s).toLowerCase();
+
+async function findOrAdd(table: "sites" | "parties", list: { id: number; name: string }[], name: string): Promise<number> {
+  const hit = list.find((x) => nameKey(x.name) === nameKey(name));
+  if (hit) return hit.id;
+  const { data, error } = await sb!.from(table).insert({ name: tidy(name) }).select("id").single();
+  if (!error) return data.id;
+  if (error.code === "23505") {
+    // someone else added the same name a moment ago
+    const fresh = await all<{ id: number; name: string }>(table, "name");
+    const again = fresh.find((x) => nameKey(x.name) === nameKey(name));
+    if (again) return again.id;
+  }
+  throw error;
+}
+export const siteId = (d: Data, name: string) => findOrAdd("sites", d.sites, name);
+export const partyId = (d: Data, name: string) => findOrAdd("parties", d.parties, name);
+
+// ---------- money and dates ----------
+export function toPaise(v: string | number): number {
+  const n = typeof v === "number" ? v : parseFloat(String(v).replace(/,/g, ""));
+  return Math.round(n * 100);
+}
+export const fromPaise = (p: number) => (p / 100).toFixed(2);
+
+export function money(paise: number, cur = "₹"): string {
+  const neg = paise < 0;
+  const abs = Math.abs(paise);
+  const rupees = Math.floor(abs / 100).toString();
+  const ps = abs % 100;
+  const last = rupees.slice(-3);
+  let rest = rupees.slice(0, -3);
+  if (rest) rest = rest.replace(/\B(?=(\d{2})+(?!\d))/g, ",") + ",";
+  return (neg ? "−" : "") + cur + rest + last + (ps ? "." + String(ps).padStart(2, "0") : "");
+}
+
+export function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+export const fdate = (s: string) => s.split("-").reverse().join("/");
+
+export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export function fyOf(date: string, start: number): number {
+  const [y, m] = date.split("-").map(Number);
+  return start === 1 ? y : m >= start ? y : y - 1;
+}
+export const fyLabel = (y: number, start: number) => (start === 1 ? String(y) : `${y}-${String(y + 1).slice(2)}`);
+
+export function friendlyError(e: unknown): string {
+  const m = (e as { message?: string })?.message ?? String(e);
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return "No internet connection. Nothing was saved; please try again.";
+  if (/row-level security|permission denied/i.test(m)) return "You don't have permission to do that.";
+  if (/duplicate key/i.test(m)) return "That name already exists.";
+  return m;
+}
+
+export function downloadCsv(filename: string, rows: (string | number)[][]) {
+  const csv = rows.map((r) => r.map((c) => (/[",\n]/.test(String(c)) ? `"${String(c).replace(/"/g, '""')}"` : String(c))).join(",")).join("\r\n");
+  const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
