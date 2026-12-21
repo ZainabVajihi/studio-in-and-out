@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { House, BookOpen, ChartPie, ChartColumn, Store, Settings, Plus, Ellipsis, WifiOff, CircleCheck, CircleAlert, RefreshCw } from "lucide-react";
+import { House, BookOpen, ChartPie, ChartColumn, Store, Settings, Plus, Ellipsis, WifiOff, CircleCheck, CircleAlert, RefreshCw, Bell, ArrowUpRight, ArrowDownLeft } from "lucide-react";
 import { type Admin, type Data, sb, loadAll, saveSnapshot, readSnapshot, clearSnapshot, friendlyError, avatarUrls } from "@/lib/admin/data";
 import { Login } from "./Login";
 import { EntryForm } from "./EntryForm";
@@ -9,19 +9,22 @@ import { Ledger, Summary, Vendors } from "./Reports";
 import { SettingsView } from "./SettingsView";
 import { Home } from "./Home";
 import { Dashboard } from "./Dashboard";
+import { Reminders, dueSoon } from "./Reminders";
+import { Sheet } from "./ui";
 import { UserMenu, Avatar } from "./UserMenu";
 import { useInstallable } from "./Install";
 
-type Tab = "home" | "add" | "ledger" | "reports" | "summary" | "vendors" | "settings";
+type Tab = "home" | "add" | "ledger" | "reports" | "reminders" | "summary" | "vendors" | "settings";
 const NAV: { k: Tab; label: string; icon: typeof House }[] = [
   { k: "home", label: "Home", icon: House },
   { k: "ledger", label: "Ledger", icon: BookOpen },
   { k: "reports", label: "Reports", icon: ChartColumn },
+  { k: "reminders", label: "Reminders", icon: Bell },
   { k: "summary", label: "Summary", icon: ChartPie },
   { k: "vendors", label: "Vendors", icon: Store },
   { k: "settings", label: "Settings", icon: Settings },
 ];
-const TITLES: Record<Tab, string> = { home: "Home", add: "New entry", ledger: "Ledger", reports: "Reports", summary: "Summary", vendors: "Vendors", settings: "Settings" };
+const TITLES: Record<Tab, string> = { home: "Home", add: "New entry", ledger: "Ledger", reports: "Reports", reminders: "Reminders", summary: "Summary", vendors: "Vendors", settings: "Settings" };
 
 export function AdminApp() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -33,6 +36,10 @@ export function AdminApp() {
   const [kind, setKind] = useState<"pay" | "credit">("pay");
   const [ledgerSite, setLedgerSite] = useState<number | null>(null);
   const [menu, setMenu] = useState(false);
+  const [addMenu, setAddMenu] = useState(false);
+  const [newReminder, setNewReminder] = useState(false);
+  const [preset, setPreset] = useState<{ site?: string; note?: string } | undefined>(undefined);
+  const [openReminder, setOpenReminder] = useState<string | null>(null);
   const [toast, setToast] = useState<{ m: string; bad: boolean } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -43,6 +50,12 @@ export function AdminApp() {
     setToast({ m, bad });
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 3500);
+  }, []);
+
+  // a tapped notification opens /admin?reminder=<id>
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get("reminder");
+    if (id) { setTabRaw("reminders"); setOpenReminder(id); history.replaceState(null, "", "/admin"); }
   }, []);
 
   // ---- who is signed in ----
@@ -117,7 +130,8 @@ export function AdminApp() {
       </div>
     );
 
-  const add = (k: "pay" | "credit") => { setKind(k); setTab("add"); };
+  const add = (k: "pay" | "credit", p?: { site?: string; note?: string }) => { setKind(k); setPreset(p); setTab("add"); };
+  const due = dueSoon(d, me).length;
   const openSite = (id: number) => { setLedgerSite(id); setTab("ledger"); };
   const myAvatar = avatars[me.email];
 
@@ -129,11 +143,12 @@ export function AdminApp() {
           <img src="/assets/logo.png" alt="Studio In & Out" width={110} height={49} />
           <span>Accounts</span>
         </div>
-        <button className="adm-btn adm-side-add" onClick={() => add("pay")}><Plus size={18} aria-hidden /> New entry</button>
+        <button className="adm-btn adm-side-add" onClick={() => setAddMenu(true)}><Plus size={18} aria-hidden /> New</button>
         <nav>
           {NAV.map(({ k, label, icon: Icon }) => (
             <button key={k} className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
               <Icon size={20} aria-hidden /> {label}
+              {k === "reminders" && due > 0 && <span className="adm-badge" aria-label={`${due} due`}>{due}</span>}
             </button>
           ))}
         </nav>
@@ -157,35 +172,42 @@ export function AdminApp() {
         )}
 
         <main className="adm-main">
-          {tab === "home" && <Home d={d} me={me} addEntry={add} openSite={openSite} avatars={avatars} />}
-          {tab === "add" && <EntryForm key={kind} kind={kind} setKind={setKind} d={d} onSaved={done} />}
+          {tab === "home" && <Home d={d} me={me} addEntry={add} openSite={openSite} avatars={avatars} openReminders={() => setTab("reminders")} flash={done} />}
+          {tab === "add" && <EntryForm key={kind + (preset?.note ?? "")} kind={kind} setKind={setKind} d={d} preset={preset} onSaved={(m) => { setPreset(undefined); done(m); }} />}
           {tab === "ledger" && <Ledger d={d} me={me} flash={done} siteId={ledgerSite} setSiteId={setLedgerSite} addEntry={add} avatars={avatars} />}
           {tab === "reports" && <Dashboard d={d} openSite={openSite} />}
+          {tab === "reminders" && <Reminders d={d} me={me} flash={done} avatars={avatars} addPayment={(site, note) => add("pay", { site, note })} openId={openReminder} clearOpenId={() => setOpenReminder(null)} newOpen={newReminder} setNewOpen={setNewReminder} />}
           {tab === "summary" && <Summary d={d} openSite={openSite} />}
           {tab === "vendors" && <Vendors d={d} />}
           {tab === "settings" && <SettingsView d={d} me={me} flash={done} avatars={avatars} />}
         </main>
       </div>
 
-      {/* phone: bottom navigation */}
+      {/* phone: bottom navigation; Summary, Vendors and Settings are in the account menu (top right) */}
       <nav className="adm-bottom" aria-label="Main menu">
-        {NAV.slice(0, 2).map(({ k, label, icon: Icon }) => (
+        {(["home", "ledger"] as Tab[]).map((k) => { const n = NAV.find((x) => x.k === k)!; const Icon = n.icon; return (
           <button key={k} className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
-            <Icon size={22} aria-hidden /><span>{label}</span>
+            <Icon size={22} aria-hidden /><span>{n.label}</span>
           </button>
-        ))}
-        <button className={"adm-fab" + (tab === "add" ? " on" : "")} onClick={() => add(kind)} aria-label="New entry">
+        ); })}
+        <button className={"adm-fab" + (tab === "add" || addMenu ? " on" : "")} onClick={() => setAddMenu(true)} aria-label="New payment, credit or reminder">
           <Plus size={28} strokeWidth={2.4} aria-hidden />
         </button>
-        {NAV.slice(2, 3).map(({ k, label, icon: Icon }) => (
+        {(["reports", "reminders"] as Tab[]).map((k) => { const n = NAV.find((x) => x.k === k)!; const Icon = n.icon; return (
           <button key={k} className={tab === k ? "on" : ""} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
-            <Icon size={22} aria-hidden /><span>{label}</span>
+            <Icon size={22} aria-hidden /><span>{n.label}</span>
+            {k === "reminders" && due > 0 && <span className="adm-badge" aria-label={`${due} due`}>{due}</span>}
           </button>
-        ))}
-        <button className={tab === "summary" || tab === "vendors" || tab === "settings" ? "on" : ""} onClick={() => setMenu(true)}>
-          <Ellipsis size={22} aria-hidden /><span>More</span>
-        </button>
+        ); })}
       </nav>
+
+      <Sheet open={addMenu} onClose={() => setAddMenu(false)} title="Add new">
+        <ul className="adm-addmenu">
+          <li><button onClick={() => { setAddMenu(false); add("pay"); }}><span className="adm-dot red"><ArrowUpRight size={20} aria-hidden /></span><span><b>Payment</b><small>Money paid to a contractor or vendor</small></span></button></li>
+          <li><button onClick={() => { setAddMenu(false); add("credit"); }}><span className="adm-dot green"><ArrowDownLeft size={20} aria-hidden /></span><span><b>Credit</b><small>Money received from a client</small></span></button></li>
+          <li><button onClick={() => { setAddMenu(false); setTab("reminders"); setNewReminder(true); }}><span className="adm-dot amber"><Bell size={20} aria-hidden /></span><span><b>Reminder</b><small>A payment due, meeting, purchase or anything else</small></span></button></li>
+        </ul>
+      </Sheet>
 
       <UserMenu me={me} avatar={myAvatar} open={menu} onClose={() => setMenu(false)} flash={done} signOut={signOut} go={(t) => setTab(t)} />
 

@@ -1,0 +1,44 @@
+name: Set up notifications
+# One-time (safe to re-run): creates the notification keys inside the database, where
+# only the database can read them, and schedules the every-minute reminder check.
+# Nothing secret is printed or committed.
+on:
+  workflow_dispatch:
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Make keys and schedule the check
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          keys=$(npx --yes web-push@3.6.7 generate-vapid-keys --json)
+          export VAPID_PUBLIC=$(echo "$keys" | jq -r .publicKey)
+          export VAPID_PRIVATE=$(echo "$keys" | jq -r .privateKey)
+          export CRON_SECRET=$(openssl rand -hex 32)
+          echo "::add-mask::$VAPID_PRIVATE"
+          echo "::add-mask::$CRON_SECRET"
+          cat > setup.sql <<'SQL'
+          \getenv vpub VAPID_PUBLIC
+          \getenv vpriv VAPID_PRIVATE
+          \getenv csec CRON_SECRET
+          -- keep existing keys if this has run before, so phones stay subscribed
+          insert into private.push_config (id, vapid_public, vapid_private, cron_secret)
+          values (1, :'vpub', :'vpriv', :'csec') on conflict (id) do nothing;
+          create extension if not exists pg_net with schema extensions;
+          create extension if not exists pg_cron with schema pg_catalog;
+          grant usage on schema cron to postgres;
+          select cron.unschedule(jobid) from cron.job where jobname = 'send-reminders';
+          select cron.schedule('send-reminders', '* * * * *', $job$
+            select net.http_post(
+              url := 'https://studioinandout.com/api/reminders/send',
+              headers := jsonb_build_object('content-type', 'application/json', 'x-cron-secret', (select cron_secret from private.push_config)),
+              body := '{}'::jsonb,
+              timeout_milliseconds := 20000)
+          $job$);
+          select jobname, schedule, active from cron.job;
+          SQL
+          sed -i 's/^          //' setup.sql
+          docker run --rm -e DB_URL -e VAPID_PUBLIC -e VAPID_PRIVATE -e CRON_SECRET -v "$PWD:/w" -w /w postgres:17 \
+            psql "$DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f setup.sql
+          rm setup.sql

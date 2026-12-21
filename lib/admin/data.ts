@@ -31,7 +31,14 @@ export type Entry = {
   deleted_by: string | null;
   deleted_at: string | null;
 };
-export type Data = { admins: Admin[]; sites: Site[]; parties: Party[]; modes: Mode[]; settings: Settings; entries: Entry[] };
+export type ReminderType = { id: number; name: string; icon: string; sort_order: number; archived: boolean };
+export type Reminder = {
+  id: string; type_id: number; title: string; site_id: number | null; due_at: string; remind_before: number;
+  repeat: "none" | "daily" | "weekly" | "monthly"; assignees: string[]; notes: string | null;
+  status: "open" | "done"; done_by: string | null; done_at: string | null;
+  created_by: string; created_at: string; updated_by: string | null; deleted_at: string | null;
+};
+export type Data = { admins: Admin[]; sites: Site[]; parties: Party[]; modes: Mode[]; settings: Settings; entries: Entry[]; types: ReminderType[]; reminders: Reminder[] };
 
 export const emptyData: Data = {
   admins: [],
@@ -40,6 +47,8 @@ export const emptyData: Data = {
   modes: [],
   settings: { green_limit: 100000, currency: "₹", fy_start_month: 4 },
   entries: [],
+  types: [],
+  reminders: [],
 };
 
 // Supabase returns at most 1000 rows per request, so read in pages.
@@ -62,6 +71,11 @@ export async function loadAll(): Promise<Data> {
     all<{ green_limit: string; currency: string; fy_start_month: number }>("settings", "id"),
     all<Omit<Entry, "amount"> & { amount: string }>("entries", "entry_date"),
   ]);
+  // reminders arrived later: an older database without them still opens the accounts
+  const [types, reminders] = await Promise.all([
+    all<ReminderType>("reminder_types", "sort_order").catch(() => [] as ReminderType[]),
+    all<Reminder>("reminders", "due_at").catch(() => [] as Reminder[]),
+  ]);
   const s = settingsRows[0];
   return {
     admins,
@@ -70,6 +84,8 @@ export async function loadAll(): Promise<Data> {
     modes,
     settings: s ? { green_limit: Number(s.green_limit), currency: s.currency, fy_start_month: s.fy_start_month } : emptyData.settings,
     entries: entries.map((e) => ({ ...e, amount: toPaise(e.amount) })),
+    types,
+    reminders: reminders.filter((r) => !r.deleted_at),
   };
 }
 
@@ -184,4 +200,40 @@ export async function saveProfile(me: Admin, name: string, photo: File | null | 
   const { error } = await sb!.rpc("update_my_profile", { new_name: name, new_avatar: path });
   if (error) throw error;
   if (me.avatar_path && me.avatar_path !== path) await sb!.storage.from("avatars").remove([me.avatar_path]);
+}
+
+// ---------- phone notifications ----------
+export const pushSupported = () =>
+  typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+function b64ToBytes(b64: string) {
+  const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+/** Asks this phone for permission and registers it to receive reminder notifications. */
+export async function turnOnPush(): Promise<"on" | "denied" | "unsupported" | "not-ready"> {
+  if (!pushSupported()) return "unsupported";
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") return "denied";
+  const { data: key, error } = await sb!.rpc("push_public_key");
+  if (error || !key) return "not-ready";
+  const reg = await navigator.serviceWorker.register("/admin/sw.js", { scope: "/admin" });
+  await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(key as string) }));
+  const j = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
+  const { error: e2 } = await sb!.from("push_subscriptions").upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, user_agent: navigator.userAgent.slice(0, 200) });
+  if (e2) throw e2;
+  return "on";
+}
+export async function pushIsOn(): Promise<boolean> {
+  if (!pushSupported() || Notification.permission !== "granted") return false;
+  const reg = await navigator.serviceWorker.getRegistration("/admin");
+  return !!(await reg?.pushManager.getSubscription());
+}
+export async function turnOffPush() {
+  const reg = await navigator.serviceWorker.getRegistration("/admin");
+  const sub = await reg?.pushManager.getSubscription();
+  if (sub) { await sb!.from("push_subscriptions").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe(); }
 }

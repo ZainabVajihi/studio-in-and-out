@@ -1,8 +1,9 @@
 "use client";
-import { ArrowDownLeft, ArrowUpRight, Building2, ChevronRight, CircleAlert, Scale, Plus, Inbox } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Building2, ChevronRight, CircleAlert, Scale, Plus, Inbox, Bell, Clock } from "lucide-react";
 import { type Admin, type Data, money, fdate, today } from "@/lib/admin/data";
 import { Tip } from "./ui";
 import { InstallCard } from "./Install";
+import { dueSoon, TypeIcon, PushSwitch } from "./Reminders";
 
 type Props = {
   d: Data;
@@ -10,6 +11,8 @@ type Props = {
   addEntry: (k: "pay" | "credit") => void;
   openSite: (id: number) => void;
   avatars: Record<string, string>;
+  openReminders: () => void;
+  flash: (m: string) => void;
 };
 
 function greeting() {
@@ -17,7 +20,8 @@ function greeting() {
   return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
-export function Home({ d, me, addEntry, openSite, avatars }: Props) {
+export function Home({ d, me, addEntry, openSite, avatars, openReminders, flash }: Props) {
+  const soon = dueSoon(d, me);
   const cur = d.settings.currency;
   const limit = Math.round(d.settings.green_limit * 100);
   const live = d.entries.filter((e) => !e.deleted_at);
@@ -61,6 +65,30 @@ export function Home({ d, me, addEntry, openSite, avatars }: Props) {
           <span><b>Add credit</b><small>Money received</small></span>
         </button>
       </div>
+
+      {soon.length > 0 && (
+        <section className="adm-card adm-duecard">
+          <div className="adm-head">
+            <h2><Bell size={18} aria-hidden /> Due today</h2>
+            <button className="adm-link" onClick={openReminders}>All reminders <ChevronRight size={16} aria-hidden /></button>
+          </div>
+          <ul className="adm-list">
+            {soon.slice(0, 4).map((r) => {
+              const late = new Date(r.due_at) < new Date();
+              return (
+                <li key={r.id}>
+                  <button className="adm-listrow" onClick={openReminders}>
+                    <span className={"adm-dot " + (late ? "red" : "amber")}><TypeIcon t={d.types.find((t) => t.id === r.type_id)} size={16} /></span>
+                    <span className="main">{r.title}<small><Clock size={12} aria-hidden /> {late ? "Overdue · " : ""}{new Date(r.due_at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</small></span>
+                    <ChevronRight size={18} aria-hidden className="chev" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      {d.reminders.some((r) => r.assignees.includes(me.email)) && <PushSwitch flash={flash} compact />}
 
       <div className="adm-kpis">
         <div className="adm-kpi">

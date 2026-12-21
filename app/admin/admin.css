@@ -510,3 +510,96 @@ body:has(.adm, .adm-login, .adm-loading) { background: var(--plaster); }
 .adm-installcard .adm-iconbtn { color: #cfcdc7; margin: -8px -8px 0 0; }
 .adm-installcard .adm-iconbtn:hover { background: rgba(255, 255, 255, .1); color: #fff; }
 @media (min-width: 900px) { .adm-home .adm-installcard { grid-column: 1 / -1; } }
+
+/* ------------------------------------------------------------ reminders */
+.adm-badge {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px; background: var(--red); color: #fff; font-size: 11px; font-weight: 700; line-height: 1;
+}
+.adm-bottom .adm-badge { position: absolute; top: 8px; left: calc(50% + 6px); }
+.adm-side nav .adm-badge { margin-left: auto; }
+.adm-addmenu { list-style: none; display: grid; gap: 8px; }
+.adm-addmenu button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); cursor: pointer; text-align: left; }
+.adm-addmenu button:hover { background: var(--soft); }
+.adm-addmenu .adm-dot { width: 44px; height: 44px; border-radius: 13px; }
+.adm-addmenu b { display: block; font-weight: 600; }
+.adm-addmenu small { display: block; color: var(--mut); font-size: 13px; }
+.adm-rem-tools { margin-bottom: 6px; }
+.adm-rem-tools .adm-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+.adm-rem-group { list-style: none; margin-top: 14px; }
+.adm-rem-group h3 { display: flex; align-items: center; gap: 8px; font-family: var(--sans); font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); margin: 0 0 4px; }
+.adm-rem-group h3 span { background: var(--soft); border-radius: 9px; padding: 0 7px; font-size: 11px; }
+.adm-rem-group.late h3 { color: var(--red); }
+.adm-rem-group.late h3 span { background: var(--redbg); }
+.adm-rem-group ul { list-style: none; }
+.adm-rem { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.adm-rem-check {
+  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; flex: none;
+  border: 2px solid #c9c7c1; border-radius: 50%; background: var(--paper); cursor: pointer; color: #fff; padding: 0;
+}
+.adm-rem-check:hover { border-color: var(--grn); }
+.adm-rem.done .adm-rem-check { background: var(--grn); border-color: var(--grn); }
+.adm-rem.late .adm-rem-check { border-color: var(--red); }
+.adm-rem-main { flex: 1; min-width: 0; border: 0; background: none; text-align: left; cursor: pointer; padding: 2px 0; }
+.adm-rem-main .t { display: block; font-weight: 500; overflow-wrap: anywhere; }
+.adm-rem.done .adm-rem-main .t { text-decoration: line-through; color: var(--mut); }
+.adm-rem-main small { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--mut); font-size: 12.5px; margin-top: 2px; }
+.adm-rem-main small span { display: inline-flex; align-items: center; gap: 4px; }
+.adm-rem-main small .late { color: var(--red); font-weight: 600; }
+.adm-rem-main small .type { color: var(--ink); }
+.adm-rem-who { display: flex; flex: none; }
+.adm-rem-who .adm-av { border: 2px solid var(--paper); font-size: 10px !important; }
+.adm-rem-who .adm-av + .adm-av { margin-left: -8px; }
+.adm-rem-title { display: flex; align-items: center; gap: 12px; font-size: 19px; margin-bottom: 12px; }
+.adm-rem-title b { font-weight: 600; overflow-wrap: anywhere; }
+.adm-rem-title .adm-dot { background: var(--amberbg); color: #8a5d00; }
+.adm-entry dd.pre { white-space: pre-wrap; font-weight: 400; }
+.adm-calbtns { display: grid; gap: 8px; margin: 14px 0 4px; }
+.adm-calbtns .adm-btn { margin: 0; text-decoration: none; }
+.adm-who { display: flex; flex-wrap: wrap; gap: 8px; }
+.adm-who button {
+  display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px 9px 10px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--soft); cursor: pointer; font-weight: 500;
+}
+.adm-who button small { color: var(--mut); font-weight: 400; font-size: 12px; }
+.adm-who .tick { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #c9c7c1; background: var(--paper); color: #fff; }
+.adm-who button.on { background: var(--paper); border-color: var(--ink); }
+.adm-who button.on .tick { background: var(--ink); border-color: var(--ink); }
+.adm-who button.all { background: none; border-style: dashed; padding-left: 14px; color: var(--mut); }
+.adm-textarea { width: 100%; font: inherit; font-size: 16px; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; resize: vertical; min-height: 84px; }
+.adm-textarea:focus { outline: 0; background: var(--paper); border-color: var(--ink); box-shadow: 0 0 0 3px rgba(249, 206, 14, .35); }
+.adm-types .adm-chip.pick { padding: 8px 12px; }
+
+.adm-pushcard { display: flex; align-items: flex-start; gap: 12px; padding: 14px; margin-bottom: 14px; border-radius: var(--radius); background: var(--amberbg); color: #5c3f00; }
+.adm-pushcard > svg { margin-top: 2px; }
+.adm-pushcard b { display: block; font-weight: 600; }
+.adm-pushcard small { display: block; font-size: 13px; margin-top: 2px; }
+.adm-pushcard .adm-btn { margin-top: 10px; }
+.adm-sheet .adm-pushcard { margin: 12px 0; }
+.adm-pushon { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--grn); margin: 12px 2px; }
+
+.adm-cal-head { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 6px; }
+.adm-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.adm-cal-grid .wd { text-align: center; font-size: 11px; font-weight: 600; color: var(--mut); padding: 4px 0; }
+.adm-cal-grid .d {
+  position: relative; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; flex-direction: column;
+  border: 0; border-radius: 10px; background: none; cursor: pointer; font-size: 14px; font-variant-numeric: tabular-nums;
+}
+.adm-cal-grid .d:hover { background: var(--soft); }
+.adm-cal-grid .d.out { color: #bdbbb5; }
+.adm-cal-grid .d.today { font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.adm-cal-grid .d.sel { background: var(--ink); color: #fff; }
+.adm-cal-grid .d i {
+  position: absolute; bottom: 4px; min-width: 6px; height: 6px; border-radius: 3px; background: var(--amber);
+  font-style: normal; font-size: 0;
+}
+.adm-cal-grid .d i:not(:empty) { min-width: 14px; height: 12px; border-radius: 6px; font-size: 9px; font-weight: 700; color: var(--ink); line-height: 12px; padding: 0 3px; bottom: 2px; }
+.adm-cal-grid .d i.late { background: var(--red); color: #fff; }
+.adm-cal-grid .d i.done { background: var(--grn); color: #fff; }
+.adm-cal-day { font-family: var(--sans); font-size: 14px; font-weight: 600; margin: 14px 0 0; }
+
+.adm-iconpick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.adm-iconpick button { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); cursor: pointer; }
+.adm-iconpick button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.adm-duecard .adm-head .adm-link { text-decoration: none; font-size: 13px; }
+@media (min-width: 900px) { .adm-home .adm-duecard, .adm-home .adm-pushcard { grid-column: 1 / -1; } }

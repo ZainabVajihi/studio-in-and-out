@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { Building2, CalendarDays, Eye, EyeOff, HardHat, Plus, Scale, UserPlus, Users, Wallet, X, ShieldCheck } from "lucide-react";
+import { Building2, CalendarDays, Eye, EyeOff, HardHat, Plus, Scale, UserPlus, Users, Wallet, X, ShieldCheck, Bell } from "lucide-react";
+import { TYPE_ICONS } from "./Reminders";
 import { type Admin, type Data, sb, tidy, nameKey, friendlyError, money, toPaise } from "@/lib/admin/data";
 import { Tip, Label, Field } from "./ui";
 import { Avatar } from "./UserMenu";
@@ -15,6 +16,7 @@ export function SettingsView({ d, me, flash, avatars }: Props) {
   const [newSite, setNewSite] = useState("");
   const [newParty, setNewParty] = useState("");
   const [adm, setAdm] = useState({ name: "", email: "", role: "staff" });
+  const [newType, setNewType] = useState({ name: "", icon: "bell" });
 
   async function act(fn: () => PromiseLike<{ error: unknown }>, ok: string, after?: () => void) {
     try {
@@ -77,6 +79,47 @@ export function SettingsView({ d, me, flash, avatars }: Props) {
           <form className="adm-inline" onSubmit={(e) => { e.preventDefault(); const v = tidy(newMode); if (v) act(() => sb!.from("payment_modes").insert({ name: v, sort_order: 100 }), `${v} added`, () => setNewMode("")); }}>
             <input aria-label="New mode of payment" placeholder="Add a mode, e.g. Demand draft" value={newMode} onChange={(e) => setNewMode(e.target.value)} />
             <button className="adm-btn sm" aria-label="Add mode"><Plus size={18} aria-hidden /></button>
+          </form>
+        )}
+      </section>
+
+      <section className="adm-card">
+        <div className="adm-head">
+          <h2><Bell size={18} aria-hidden /> Reminder types</h2>
+          <Tip>The kinds of reminder you can add, such as Payment or Meeting. Hidden types stay on old reminders.</Tip>
+        </div>
+        <div className="adm-chips">
+          {d.types.filter((t) => !t.archived).map((t) => { const I = TYPE_ICONS[t.icon] ?? Bell; return (
+            <span key={t.id} className="adm-chip"><I size={14} aria-hidden /> {t.name}
+              {owner && <button aria-label={`Hide ${t.name}`} title="Hide this type" onClick={() => act(() => sb!.from("reminder_types").update({ archived: true }).eq("id", t.id), `${t.name} hidden`)}><X size={14} aria-hidden /></button>}
+            </span>
+          ); })}
+        </div>
+        {owner && d.types.some((t) => t.archived) && (
+          <div className="adm-chips hidden-sites">
+            <span className="adm-hint">Hidden:</span>
+            {d.types.filter((t) => t.archived).map((t) => (
+              <button key={t.id} className="adm-chip muted" onClick={() => act(() => sb!.from("reminder_types").update({ archived: false }).eq("id", t.id), `${t.name} is shown again`)}><Eye size={14} aria-hidden /> {t.name}</button>
+            ))}
+          </div>
+        )}
+        {owner && (
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            const v = tidy(newType.name);
+            if (!v) return;
+            if (d.types.some((t) => nameKey(t.name) === nameKey(v))) { flash(`"${v}" is already a type.`); return; }
+            act(() => sb!.from("reminder_types").insert({ name: v, icon: newType.icon, sort_order: 50 }), `${v} added`, () => setNewType({ name: "", icon: "bell" }));
+          }}>
+            <div className="adm-inline">
+              <input aria-label="New reminder type" placeholder="Add a type, e.g. GST filing" value={newType.name} onChange={(e) => setNewType({ ...newType, name: e.target.value })} />
+              <button className="adm-btn sm" aria-label="Add reminder type"><Plus size={18} aria-hidden /></button>
+            </div>
+            <div className="adm-iconpick" role="radiogroup" aria-label="Icon">
+              {Object.entries(TYPE_ICONS).map(([k, I]) => (
+                <button type="button" key={k} role="radio" aria-checked={newType.icon === k} aria-label={k} className={newType.icon === k ? "on" : ""} onClick={() => setNewType({ ...newType, icon: k })}><I size={18} aria-hidden /></button>
+              ))}
+            </div>
           </form>
         )}
       </section>

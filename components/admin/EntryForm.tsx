@@ -30,21 +30,21 @@ function NamePicker({ id, what, names, value, onChange, icon }: { id: string; wh
   );
 }
 
-type Props = { kind: "pay" | "credit"; setKind?: (k: "pay" | "credit") => void; d: Data; entry?: Entry; onSaved: (msg: string) => void; onCancel?: () => void };
+type Props = { kind: "pay" | "credit"; setKind?: (k: "pay" | "credit") => void; d: Data; entry?: Entry; preset?: { site?: string; note?: string }; onSaved: (msg: string) => void; onCancel?: () => void };
 
-export function EntryForm({ kind, setKind, d, entry, onSaved, onCancel }: Props) {
+export function EntryForm({ kind, setKind, d, entry, preset, onSaved, onCancel }: Props) {
   const pay = kind === "pay";
   const cur = d.settings.currency;
   const siteName = (id?: number) => d.sites.find((s) => s.id === id)?.name ?? "";
   const partyName = (id?: number | null) => d.parties.find((p) => p.id === id)?.name ?? "";
 
-  const [site, setSite] = useState(siteName(entry?.site_id));
+  const [site, setSite] = useState(entry ? siteName(entry.site_id) : preset?.site ?? "");
   const [amount, setAmount] = useState(entry ? fromPaise(entry.amount).replace(/\.00$/, "") : "");
   const [party, setParty] = useState(partyName(entry?.party_id));
   const [mode, setMode] = useState(entry?.mode ?? d.modes[0]?.name ?? "Cash");
   const [date, setDate] = useState(entry?.entry_date ?? today());
   const [refNo, setRefNo] = useState(entry?.ref_no ?? "");
-  const [note, setNote] = useState(entry?.note ?? "");
+  const [note, setNote] = useState(entry?.note ?? preset?.note ?? "");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [nonce, setNonce] = useState(0); // resets the pickers after a save

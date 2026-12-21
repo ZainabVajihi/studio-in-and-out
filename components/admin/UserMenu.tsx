@@ -4,6 +4,7 @@ import { Camera, KeyRound, LogOut, ShieldCheck, Trash2, UserRound, ChevronRight,
 import { type Admin, sb, saveProfile, friendlyError } from "@/lib/admin/data";
 import { Sheet, initials } from "./ui";
 import { InstallButton } from "./Install";
+import { PushSwitch } from "./Reminders";
 
 export function Avatar({ name, url, size = 36 }: { name: string; url?: string; size?: number }) {
   return url ? (
@@ -45,6 +46,7 @@ export function UserMenu({ me, avatar, open, onClose, flash, signOut, go }: Prop
             <li><button onClick={() => { close(); go("vendors"); }}><Store size={20} aria-hidden /><span>Vendors report</span><ChevronRight size={18} aria-hidden /></button></li>
             <li><button onClick={() => { close(); go("settings"); }}><Settings size={20} aria-hidden /><span>Settings</span><ChevronRight size={18} aria-hidden /></button></li>
           </ul>
+          <PushSwitch flash={flash} />
           <div className="adm-menu-foot">
             <InstallButton />
             <button className="adm-btn ghost danger-text" onClick={() => { close(); signOut(); }}><LogOut size={18} aria-hidden /> Sign out</button>
