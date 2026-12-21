@@ -35,3 +35,10 @@ if [ -n "${SITE_URL:-}" ]; then
     [ "$code" = 200 ] || { echo "$path is not answering"; exit 1; }
   done
 fi
+
+# The admin app's notification helper must be allowed to look after /admin.
+if [ -n "${SITE_URL:-}" ]; then
+  h=$(curl -sI -m 30 "$SITE_URL/admin/sw.js" | tr -d '\r' | grep -i '^service-worker-allowed:' || true)
+  echo "sw.js header: ${h:-missing}"
+  [ -n "$h" ] || { echo "Service-Worker-Allowed header missing"; exit 1; }
+fi

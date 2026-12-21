@@ -1,6 +1,19 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The admin app's notification helper lives at /admin/sw.js. Browsers only let it look after
+  // /admin/ (with a slash) unless the site says otherwise; the app itself is at /admin, so allow that.
+  async headers() {
+    return [
+      {
+        source: "/admin/sw.js",
+        headers: [
+          { key: "Service-Worker-Allowed", value: "/admin" },
+          { key: "Cache-Control", value: "no-cache" },
+        ],
+      },
+    ];
+  },
   // Old static-site addresses keep working after the switch.
   async redirects() {
     return [
