@@ -3,6 +3,7 @@ import { Header } from "@/components/Header";
 import { Footer, WhatsAppButton } from "@/components/Footer";
 import { Effects } from "@/components/Effects";
 import { SiteChrome } from "@/components/SiteChrome";
+import { Lightbox } from "@/components/Lightbox";
 import { getSite } from "@/lib/content";
 // Brand fonts, served from this site (no request to Google)
 import "@fontsource/poppins/latin-300.css";
@@ -96,6 +97,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Footer site={site} />
           <WhatsAppButton number={site.studio.whatsapp} />
           <Effects />
+          <Lightbox />
         </SiteChrome>
       </body>
     </html>

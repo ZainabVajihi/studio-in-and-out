@@ -1,10 +1,20 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import type { Media, Project, Walkthrough } from "@/lib/types";
+import sizes from "@/lib/image-sizes.json";
+
+// each photo's true shape (width / height), so it can be shown whole, never cropped
+const SIZES: Record<string, number[]> = sizes;
+function ratio(m: Media): number | undefined {
+  const s = SIZES[m.type === "video" ? m.poster ?? "" : m.src];
+  return s ? s[0] / s[1] : undefined;
+}
 
 function Fig({ m, cls }: { m: Media; cls: string }) {
+  const r = ratio(m) ?? (m.type === "video" ? 16 / 9 : undefined);
   return (
-    <figure className={`${cls} rv`.trim()}>
+    <figure className={`${cls} rv`.trim()} style={r ? ({ "--ar": r.toFixed(4) } as CSSProperties) : undefined}>
       {m.type === "video" ? (
         <video src={m.src} poster={m.poster} autoPlay muted loop playsInline preload="auto" aria-label={m.alt} />
       ) : (
@@ -17,9 +27,9 @@ function Fig({ m, cls }: { m: Media; cls: string }) {
 
 /**
  * Text on the left and one photo on the right at the same height, then the
- * remaining photos in even three-column grids. Wide tiles are added at the
- * start of each grid so every row ends full. Photos marked display "full"
- * (plans, panoramas) sit between the grids across the whole width, uncropped.
+ * remaining photos in rows of equal height, each at its true shape (nothing is
+ * cropped). Photos marked display "full" (plans, panoramas) sit between the
+ * rows across the whole width. Tapping any photo opens it full screen.
  */
 export function ProjectArticle({ p, linkTitle }: { p: Project; linkTitle?: boolean }) {
   const rest = [...p.media];
@@ -81,11 +91,11 @@ export function ProjectArticle({ p, linkTitle }: { p: Project; linkTitle?: boole
             </figure>
           );
         }
-        const wide = (3 - (b.items.length % 3)) % 3;
+        // rows of equal height; each photo takes the width its own shape needs
         return (
           <div className="gallery" key={`g${bi}`}>
-            {b.items.map((m, i) => (
-              <Fig key={m.src} m={m} cls={i % 2 === 0 && i / 2 < wide ? "span2" : ""} />
+            {b.items.map((m) => (
+              <Fig key={m.src} m={m} cls="" />
             ))}
           </div>
         );
